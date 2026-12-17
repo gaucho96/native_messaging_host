@@ -1,7 +1,7 @@
 {
     "name": "com.my_company.my_application",
     "description": "Native messaging host built for Chromium-based browsers, powered by Dart",
-    "path": "\\main.exe",
+    "path": "C:\\ABSOLUTE\\PATH\\TO\\native_messaging_host\\bin\\main.exe",
     "type": "stdio",
     "allowed_origins": ["chrome-extension://YOUR_EXTENSION_GENERATED_ID/"]
 }

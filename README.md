@@ -14,24 +14,31 @@
 
 ### Prerequisites
 
-- In order to set up the native messaging host (hereinafter - "NMH") on your local machine referring to [specification](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host) that describes how to implement it;
-- Load the extension on Chromium-based browser of choice (e.g. Chrome), the proof-of-case extension can be found under `./nmh-extension--unpacked/` path (directory).
+- To set up the native messaging host (hereinafter, "NMH"), follow the [native messaging specification](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host).
+- Load the proof-of-concept extension from `./nmh-extension--unpacked/` in a Chromium-based browser such as Chrome.
 
 ### Build your executable
 
-> Before running the command, it assumes your current working directory is `native_messaging_host` on your active terminal (_I use Git Bash for Windows, you may use complete WSL 2.0 or later_), then simply run <br>
-`dart compile exe ./bin/main.dart -o ./bin/main.exe`; _**NOTE**: you do not need to run it from the terminal, the extension itself will_ !
+Before running the command, set the active terminal directory to `native_messaging_host` (_Git Bash for Windows or WSL 2 are suitable environments_) and run:
+
+```sh
+dart compile exe ./bin/main.dart -o ./bin/main.exe
+```
+
+**NOTE:** You do not need to start the executable manually; Chrome starts it from the native messaging host manifest.
+
+Before loading the extension, replace the placeholder path in `./bin/manifest.json` with the absolute Windows path to `bin/main.exe`. Use double backslashes in the JSON string (for example, `C:\\Users\\name\\native_messaging_host\\bin\\main.exe`), and replace `YOUR_EXTENSION_GENERATED_ID` with the unpacked extension's generated ID.
 
 ### Testing NMH
 
 1. Load the unpacked extension, and click on your extension icon pinned to your browser's toolbar
 2. Open the extension service worker console and expect the following output as shown in **Figure 1**: 
 ![Figure 1](./nmh-extension--unpacked/output.png)
-3. Build something incredible with Dart and JavaScript (Chrome Extensions), respecting the stdio limitations as described in the [specification](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host).
+3. Build something useful with Dart and JavaScript/Chrome Extensions, respecting the stdio limitations described in the [specification](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host).
 
 ### Implementation remarks
 
-> I am not gonna lie, I got stuck at least once, credits to GitHub Copilot for the guidance ❤️
+> Development credits go to GitHub Copilot for guidance ❤️
 
 #### Execution model (step-by-step)
 
@@ -42,17 +49,17 @@ Minimal robust algorithm (steps):
 1. Maintain a buffer of unconsumed bytes.
 2. Append each incoming chunk to that buffer.
 3. While buffer length >= 4:
-- Read length = getInt32(buffer[0..3], Endian.little).
-- If buffer length >= 4 + length:
+- Read length = getUint32(buffer[0..3], Endian.little).
+- If buffer length is at least 4 + length:
   - Extract payload = buffer[4 .. 4+length-1].
   - Process payload (utf8.decode -> jsonDecode).
-  - Remove consumed bytes (0 .. 4+length-1) from buffer.
+  - Remove consumed bytes 0 through 4 + length - 1 from the buffer.
   - Continue loop (there may be another full frame).
 - Else:
   - Break and wait for more bytes to arrive (partial payload).
-4. Repeat on next chunk.
+4. Repeat when the next stdin chunk arrives.
 
-> **NOTE**: `decodeMessage` currently assumes a single, already-complete frame is passed in (it does not itself maintain a rolling buffer across multiple `stdin` chunks); the buffering behavior above describes the general algorithm a robust caller (such as `main()`) should apply on top of it if a message can arrive split across chunks.
+`NativeMessageBuffer` maintains the rolling buffer used by `main()`, while `decodeMessage` validates and decodes one complete frame.
 
 #### Dart Types reference
 
@@ -67,7 +74,7 @@ The table below maps the Dart Types/classes used throughout the implementation t
 | `String` | `encodeMessage`, `decodeMessage`, `captureStdin` | Holds the UTF-8 decoded JSON text before/after (de)serialization | [`String`](https://api.dart.dev/stable/dart-core/String-class.html) |
 | `Map<String, dynamic>` | `encodeMessage`, `decodeMessage`, `bin/main.dart` | Structured representation of the decoded/encoded JSON message | [`Map`](https://api.dart.dev/stable/dart-core/Map-class.html) |
 | `ArgumentError` | `decodeMessage` | Thrown when the buffer is too short or the payload is incomplete | [`ArgumentError`](https://api.dart.dev/stable/dart-core/ArgumentError-class.html) |
-| `IOSink` | `captureStdin` | Buffered output sink returned by `File.openWrite`, used to append log lines | [`IOSink`](https://api.dart.dev/stable/dart-io/IOSink-class.html) |
+| `IOSink` | `captureStdin` | Buffered output sink from `File.openWrite`, used to append and close log lines | [`IOSink`](https://api.dart.dev/stable/dart-io/IOSink-class.html) |
 | `File` | `captureStdin` | Represents `log.jsonl` on disk, opened in append mode | [`File`](https://api.dart.dev/stable/dart-io/File-class.html) |
 | `FileMode` | `captureStdin` (`FileMode.append`) | Controls how the log file is opened (append vs. write/overwrite) | [`FileMode`](https://api.dart.dev/stable/dart-io/FileMode-class.html) |
 | `Stdin` | `bin/main.dart` (`io.stdin`) | Standard input stream the NMH listens on for incoming framed messages | [`Stdin`](https://api.dart.dev/stable/dart-io/Stdin-class.html) |
@@ -76,7 +83,7 @@ The table below maps the Dart Types/classes used throughout the implementation t
 
 ### Milestones
 
-1. Write a test that temporarily would generate `./add_this_registry.reg` populating the '@=' with concrete value of the path, rather than something like `DISKVOLUME:\\PATH_TO_DART_PACKAGE_BIN_DIR\\manifest.json` as given in the initial project template; optionally, leverage [package:puppeteer](https://pub.dev/packages/puppeteer) package dependency by extracting currently tested NMH's "ID" value that would in turn replace `./bin/manifest.json` file's `YOUR_EXTENSION_GENERATED_ID` placeholder as given in the initial project template - this two-step testing process would reduce the significant amount of manual intervention by consumer or tester oneself, however for this proof-of-case scenario, it does a job as is...
+1. Add a test that generates `./add_this_registry.reg` with a concrete native messaging manifest path instead of `DISKVOLUME:\\PATH_TO_DART_PACKAGE_BIN_DIR\\manifest.json`. Optionally, use [package:puppeteer](https://pub.dev/packages/puppeteer) to detect the tested extension ID and replace `YOUR_EXTENSION_GENERATED_ID` in `./bin/manifest.json`. This could reduce the required manual setup, but the current proof-of-concept setup is sufficient.
 
 ---
 
